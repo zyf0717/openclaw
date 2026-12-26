@@ -31,17 +31,20 @@ openclaw-terminal-panel {
       flex: none;
       flex-wrap: wrap;
       align-items: center;
-      gap: 4px;
-      padding: 4px max(8px, var(--safe-area-right)) max(4px, var(--shell-safe-area-bottom))
-        max(8px, var(--safe-area-left));
+      --tp-gutter: clamp(0px, 15% - 48px, 8px);
+      gap: clamp(2px, 5% - 16px, 4px);
+      padding: 4px max(var(--tp-gutter), var(--safe-area-right))
+        max(4px, var(--shell-safe-area-bottom)) max(var(--tp-gutter), var(--safe-area-left));
       border-top: 1px solid var(--border);
     }
     .tp-touch-controls button {
       display: grid;
       place-items: center;
+      flex: 1 0 44px;
       min-width: 44px;
-      min-height: 44px;
-      padding: 0 8px;
+      min-height: 48px;
+      padding: 0 2px;
+      overflow-wrap: anywhere;
       border: none;
       border-radius: var(--radius-md);
       color: var(--text);
@@ -56,8 +59,10 @@ openclaw-terminal-panel {
     .tp-touch-controls button:active {
       background: var(--bg-elevated);
     }
-    .tp-touch-controls button:last-child {
-      margin-inline-start: auto;
+    .tp-touch-controls button[aria-pressed="true"] {
+      color: var(--bg);
+      background: var(--text);
+      text-decoration: underline;
     }
     .tp-touch-controls svg {
       width: 20px;

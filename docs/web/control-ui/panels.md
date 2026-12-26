@@ -140,6 +140,10 @@ A Gateway running on Bun may need Node on its `PATH` for terminals. See
   Use the up and down arrows to browse command history and the left and right
   arrows to move the cursor. Tap the prompt to type. You can use the arrows,
   **Paste**, and **Return** (↵) with the keyboard open or closed.
+- Tap **Ctrl** once, then type a letter at the prompt or tap **^C**, **^L**,
+  **^R**, **Tab**, or **Esc**. The shortcut buttons also work with the keyboard
+  hidden. Tap **Ctrl** again to cancel. **Return** always sends Return.
+  Use **Paste** for clipboard text. Ctrl+V is reserved for paste.
 - Selecting text copies it.
 - A terminal closes by itself when its shell exits with code 0. Other exits stay
   visible.

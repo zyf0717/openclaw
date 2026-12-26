@@ -42,6 +42,12 @@ suite.define(() => {
         const returnKey = page.getByRole("button", { name: "Return", exact: true });
         await page.locator(".tp-host textarea").evaluate((input) => input.blur());
         const paste = page.getByRole("button", { name: "Paste", exact: true });
+        const ctrl = page.getByRole("button", { name: "Ctrl for one key" });
+        await ctrl.tap();
+        expect(await ctrl.getAttribute("aria-pressed")).toBe("true");
+        await page.getByRole("button", { name: "Ctrl+C", exact: true }).tap();
+        expect(await ctrl.getAttribute("aria-pressed")).toBe("false");
+        expect(await terminalFocused()).toBe(false);
         const block = "echo\tone\n\necho two\n";
         await page.evaluate((text) => navigator.clipboard.writeText(text), block);
         await paste.tap();
@@ -55,6 +61,57 @@ suite.define(() => {
         expect(await terminalFocused()).toBe(true);
         await page.setViewportSize({ width: 402, height: 390 });
         await page.locator("html[data-shell-keyboard]").waitFor();
+        await ctrl.tap();
+        await page.keyboard.press("a");
+        await page.keyboard.press("b");
+        const input = page.locator(".tp-host textarea:focus");
+        const commitText = async (text: string) => {
+          await input.evaluate((target, data) => {
+            target.dispatchEvent(
+              new KeyboardEvent("keydown", {
+                key: "Unidentified",
+                keyCode: 229,
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+            target.dispatchEvent(
+              new InputEvent("beforeinput", {
+                data,
+                inputType: "insertText",
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+          }, text);
+        };
+        await ctrl.tap();
+        await commitText("R");
+        await commitText("x");
+        await ctrl.tap();
+        await commitText("word");
+        await ctrl.tap();
+        await input.evaluate((target) => {
+          target.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+          target.dispatchEvent(
+            new CompositionEvent("compositionend", { data: "あ", bubbles: true }),
+          );
+        });
+        await page.keyboard.press("p");
+        await ctrl.tap();
+        await ctrl.tap();
+        await page.keyboard.press("q");
+        await ctrl.tap();
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("s");
+        await ctrl.tap();
+        await page.keyboard.press("v");
+        await page.getByText(/Ctrl\+V is reserved/).waitFor();
+        for (const name of ["Tab", "Esc"]) {
+          await ctrl.tap();
+          await page.getByRole("button", { name, exact: true }).tap();
+        }
+        expect(await terminalFocused()).toBe(true);
         const enableModes = "\x1b[?2004h\x1b[?1h";
         await gateway.emitGatewayEvent("terminal.data", {
           sessionId,
@@ -91,12 +148,24 @@ suite.define(() => {
           )
           .toEqual(
             [
+              "\x03",
               block,
               "\x1b[D",
               "\x1b[C",
               "\x1b[A",
               "\x1b[B",
               "\r",
+              "\x01",
+              "b",
+              "\x12",
+              "x",
+              "word",
+              "あ",
+              "p",
+              "q",
+              "s",
+              "\t",
+              "\x1b",
               `\x1b[200~${block}\x1b[201~`,
               "\r",
               "\x1bOA",

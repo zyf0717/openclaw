@@ -11,6 +11,8 @@ const enTerminal = {
     cursorRight: "Move cursor right",
     cursorUp: "Move cursor up",
     cursorDown: "Move cursor down",
+    ctrlOnce: "Ctrl for one key",
+    ctrlVReserved: "Ctrl+V is reserved for paste. Tap Paste to read the clipboard.",
     paste: "Paste",
     returnKey: "Return",
     pasteRequiresHttps: "Paste requires a secure connection. Open the Control UI over HTTPS.",

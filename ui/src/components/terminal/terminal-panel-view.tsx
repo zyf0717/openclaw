@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import { registerTerminalEnglish } from "../../i18n/locales/en-terminal.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { createTabFocus } from "../../lib/tabs.ts";
@@ -110,18 +110,104 @@ function UploadLayer(props: { state: TerminalPanelViewState }) {
 // oxlint-disable-next-line no-control-regex -- Ghostty paste controls from GHSA-4jxv-xgrp-5m3r.
 const UNSAFE_PASTE_CONTROLS = /[\x00\x03-\x05\x08\x0f\x11-\x13\x15-\x17\x1a-\x1c\x7f]/u;
 
-function TerminalTouchControls(props: { state: TerminalPanelViewState }) {
+function TerminalTouchControls(props: { state: TerminalPanelViewState; host: HTMLElement }) {
   const [readingClipboard, setReadingClipboard] = createSignal(false);
+  const [armed, setArmed] = createSignal(false);
+  let row!: HTMLDivElement;
 
-  function press(key: "ArrowLeft" | "ArrowUp" | "ArrowDown" | "ArrowRight" | "Enter") {
-    props.state
-      .inputTerminal()
-      ?.element?.dispatchEvent(new KeyboardEvent("keydown", { key, code: key, cancelable: true }));
+  function press(key: string, ctrlKey = false) {
+    setArmed(false);
+    if (props.state.inputTerminal()?.element !== props.host) {
+      return;
+    }
+    if (ctrlKey && key === "v") {
+      showToast({ severity: "warning", message: t("terminal.ctrlVReserved") });
+      return;
+    }
+    const code = ctrlKey ? `Key${key.toUpperCase()}` : key;
+    props.host.dispatchEvent(
+      new KeyboardEvent("keydown", { key, code, ctrlKey, cancelable: true }),
+    );
   }
+
+  createEffect(armed, (active) => {
+    if (!active) {
+      return;
+    }
+    const host = props.host;
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    const cancel = () => {
+      controller.abort();
+      setArmed(false);
+    };
+    const outside = (event: Event) => {
+      if (!event.composedPath().includes(row)) {
+        cancel();
+      }
+    };
+    let pendingTextInput = false;
+    function consume(event: KeyboardEvent | InputEvent, letter: string | null) {
+      cancel();
+      if (
+        event.cancelable &&
+        !event.defaultPrevented &&
+        !event.isComposing &&
+        letter &&
+        /^[a-zA-Z]$/.test(letter)
+      ) {
+        event.preventDefault();
+        press(letter.toLowerCase(), true);
+      }
+    }
+    host.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.target === host) {
+          return;
+        }
+        if (
+          event.defaultPrevented ||
+          event.isComposing ||
+          event.repeat ||
+          event.metaKey ||
+          event.altKey ||
+          event.ctrlKey
+        ) {
+          cancel();
+        } else if (event.keyCode === 229) {
+          pendingTextInput = true;
+        } else if (event.key === "Escape") {
+          cancel();
+          event.preventDefault();
+        } else if (event.key !== "Shift") {
+          consume(event, event.key);
+        }
+      },
+      options,
+    );
+    host.addEventListener(
+      "beforeinput",
+      (event) => {
+        consume(event, pendingTextInput && event.inputType === "insertText" ? event.data : null);
+      },
+      options,
+    );
+    host.addEventListener("compositionstart", cancel, options);
+    host.addEventListener("paste", cancel, options);
+    host.addEventListener("focusout", cancel, options);
+    document.addEventListener("pointerdown", outside, options);
+    document.addEventListener("focusin", outside, options);
+    const coarse = window.matchMedia("(pointer: coarse)");
+    coarse.addEventListener("change", cancel, options);
+    document.addEventListener("visibilitychange", cancel, options);
+    window.addEventListener("blur", cancel, options);
+    return () => controller.abort();
+  });
 
   async function paste() {
     const terminal = props.state.inputTerminal();
-    if (!terminal) {
+    if (!terminal || terminal.element !== props.host) {
       return;
     }
     setReadingClipboard(true);
@@ -145,34 +231,68 @@ function TerminalTouchControls(props: { state: TerminalPanelViewState }) {
   }
 
   return (
-    <div class="tp-touch-controls" onMouseDown={(event) => event.preventDefault()}>
+    <div ref={row} class="tp-touch-controls" onMouseDown={(event) => event.preventDefault()}>
       <button
         type="button"
-        aria-label={t("terminal.cursorLeft")}
-        onClick={() => press("ArrowLeft")}
+        aria-label={t("terminal.ctrlOnce")}
+        aria-pressed={armed() ? "true" : "false"}
+        disabled={readingClipboard()}
+        onClick={() => setArmed((value) => !value)}
       >
-        <Icon name="arrowLeft" />
+        Ctrl
       </button>
-      <button type="button" aria-label={t("terminal.cursorUp")} onClick={() => press("ArrowUp")}>
-        <Icon name="arrowUp" />
-      </button>
-      <button
-        type="button"
-        aria-label={t("terminal.cursorDown")}
-        onClick={() => press("ArrowDown")}
+      <Show
+        when={!armed()}
+        fallback={
+          <>
+            <For each={["c", "l", "r"]}>
+              {(key) => (
+                <button
+                  type="button"
+                  aria-label={`Ctrl+${key.toUpperCase()}`}
+                  onClick={() => press(key, true)}
+                >
+                  ^{key.toUpperCase()}
+                </button>
+              )}
+            </For>
+            <button type="button" onClick={() => press("Tab")}>
+              Tab
+            </button>
+            <button type="button" onClick={() => press("Escape")}>
+              Esc
+            </button>
+          </>
+        }
       >
-        <Icon name="arrowDown" />
-      </button>
-      <button
-        type="button"
-        aria-label={t("terminal.cursorRight")}
-        onClick={() => press("ArrowRight")}
-      >
-        <Icon name="arrowRight" />
-      </button>
-      <button type="button" disabled={readingClipboard()} onClick={() => void paste()}>
-        {t("terminal.paste")}
-      </button>
+        <button
+          type="button"
+          aria-label={t("terminal.cursorLeft")}
+          onClick={() => press("ArrowLeft")}
+        >
+          <Icon name="arrowLeft" />
+        </button>
+        <button type="button" aria-label={t("terminal.cursorUp")} onClick={() => press("ArrowUp")}>
+          <Icon name="arrowUp" />
+        </button>
+        <button
+          type="button"
+          aria-label={t("terminal.cursorDown")}
+          onClick={() => press("ArrowDown")}
+        >
+          <Icon name="arrowDown" />
+        </button>
+        <button
+          type="button"
+          aria-label={t("terminal.cursorRight")}
+          onClick={() => press("ArrowRight")}
+        >
+          <Icon name="arrowRight" />
+        </button>
+        <button type="button" disabled={readingClipboard()} onClick={() => void paste()}>
+          {t("terminal.paste")}
+        </button>
+      </Show>
       <button
         type="button"
         aria-label={t("terminal.returnKey")}
@@ -442,8 +562,11 @@ export function TerminalPanelView(props: { view: () => TerminalPanelViewState })
             </Show>
           </div>
           <UploadLayer state={props.view()} />
-          <Show when={props.view().mode === "fullscreen" && props.view().inputTerminal()}>
-            <TerminalTouchControls state={props.view()} />
+          <Show
+            keyed
+            when={props.view().mode === "fullscreen" && props.view().inputTerminal()?.element}
+          >
+            {(host) => <TerminalTouchControls state={props.view()} host={host} />}
           </Show>
           <Show when={props.view().embedded && !props.view().picker.open()}>
             <TerminalComposer state={props.view()} />
